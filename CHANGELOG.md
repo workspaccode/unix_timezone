@@ -1,3 +1,10 @@
+## 1.0.0
+
+- Stable release. All APIs finalized and documented.
+- Full coverage of Unix timestamp operations: get, convert, format, humanize, arithmetic,
+  diff, compare, validate, period, range, scheduler, serialization, timezone, and extensions.
+- Zero-dependency, Dart 3.0+ and Flutter 3.10+.
+
 ## 0.1.0
 
 - Initial release with Unix timestamp get, convert, format, humanize, arithmetic, diff,
