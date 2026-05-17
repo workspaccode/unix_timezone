@@ -20,12 +20,26 @@ void main() {
 
     test('returns current timezone details', () {
       final zone = UnixTimestamp.currentTimeZone();
+      final currentZone = UnixTimestamp.currentUnixTimeZone();
+      final availableZones = UnixTimestamp.availableTimeZones();
+      final availableNames = UnixTimestamp.availableTimeZoneNames();
+      final riyadh = UnixTimestamp.requireTimeZone('Asia/Riyadh');
 
       expect(UnixTimestamp.currentTimeZoneName(), isNotEmpty);
       expect(UnixTimestamp.currentTimeZoneOffset(), isA<Duration>());
       expect(UnixTimestamp.currentTimeZoneOffsetString(), matches(RegExp(r'^[+-]\d{2}:\d{2}$')));
       expect(zone['name'], isA<String>());
       expect(zone['offsetMinutes'], isA<int>());
+      expect(currentZone.offset, UnixTimestamp.currentTimeZoneOffset());
+      expect(availableZones, isNotEmpty);
+      expect(availableNames, contains('Asia/Riyadh'));
+      expect(UnixTimestamp.findTimeZone('Jeddah'), riyadh);
+      expect(UnixTimestamp.findTimeZone('+03:00')!.id, 'UTC+03:00');
+      expect(UnixTimestamp.isTimeZoneAvailable('Asia/Riyadh'), isTrue);
+      expect(UnixTimestamp.timeZoneOffset('Asia/Riyadh'), const Duration(hours: 3));
+      expect(UnixTimestamp.timeZoneOffsetString('Asia/Riyadh'), '+03:00');
+      expect(UnixTimestamp.getTimeZone('Asia/Riyadh'), containsPair('offset', '+03:00'));
+      expect(riyadh.toMap(), containsPair('offsetMinutes', 180));
     });
   });
 
@@ -39,8 +53,14 @@ void main() {
       expect(UnixTimestamp.toDateTimeCurrentZone(knownTs).toUtc(), DateTime.utc(2024));
       expect(UnixTimestamp.fromDateTime(DateTime.utc(2024)), knownTs);
       expect(UnixTimestamp.fromDateTimeMs(DateTime.utc(2024)), 1704067200000);
+      expect(UnixTimestamp.fromDateTimeUs(DateTime.utc(2024)), 1704067200000000);
+      expect(UnixTimestamp.fromDateTimeNano(DateTime.utc(2024)), 1704067200000000000);
       expect(UnixTimestamp.msToDateTimeUtc(1704067200000), DateTime.utc(2024));
       expect(UnixTimestamp.msToDateTimeLocal(1704067200000).toUtc(), DateTime.utc(2024));
+      expect(UnixTimestamp.usToDateTimeUtc(1704067200000000), DateTime.utc(2024));
+      expect(UnixTimestamp.usToDateTimeLocal(1704067200000000).toUtc(), DateTime.utc(2024));
+      expect(UnixTimestamp.nanoToDateTimeUtc(1704067200000000000), DateTime.utc(2024));
+      expect(UnixTimestamp.nanoToDateTimeLocal(1704067200000000000).toUtc(), DateTime.utc(2024));
     });
 
     test('converts ISO, HTTP date, and date-only strings', () {
@@ -58,9 +78,142 @@ void main() {
         UnixTimestamp.toDateTimeOffset(sampleTs, const Duration(hours: 3)),
         DateTime.utc(2026, 5, 17, 9, 43, 36),
       );
+      expect(UnixTimestamp.toDateTimeZone(sampleTs, 'Asia/Riyadh'),
+          DateTime.utc(2026, 5, 17, 9, 43, 36));
+      expect(UnixTimestamp.formatInTimeZone(sampleTs, 'yyyy-MM-dd HH:mm:ss', 'Asia/Riyadh'),
+          '2026-05-17 09:43:36');
       expect(UnixTimestamp.fromDateTime(DateTime.utc(2026, 5, 17, 6, 43, 36)), sampleTs);
       expect(UnixTimestamp.fromIso8601('2026-05-17T06:43:36Z'), sampleTs);
       expect(UnixTimestamp.fromDateString('2026-05-17'), 1778976000);
+    });
+  });
+
+  group('EPOCH TOOLS', () {
+    test('converts units and returns epoch converter info', () {
+      expect(
+        UnixTimestamp.convertUnit(
+          sampleTs,
+          from: UnixTimestampUnit.seconds,
+          to: UnixTimestampUnit.milliseconds,
+        ),
+        1779000216000,
+      );
+      expect(
+        UnixTimestamp.convertUnit(
+          1779000216000,
+          to: UnixTimestampUnit.microseconds,
+        ),
+        1779000216000000,
+      );
+      expect(
+        UnixTimestamp.convertUnit(
+          1779000216000000000,
+          from: UnixTimestampUnit.nanoseconds,
+          to: UnixTimestampUnit.seconds,
+        ),
+        sampleTs,
+      );
+      expect(
+        UnixTimestamp.convertUnit(1779000216000, to: UnixTimestampUnit.seconds),
+        sampleTs,
+      );
+      expect(
+        UnixTimestamp.fromDateTimeUnit(
+          DateTime.utc(2026, 5, 17, 6, 43, 36),
+          UnixTimestampUnit.milliseconds,
+        ),
+        1779000216000,
+      );
+      expect(UnixTimestamp.toDateTimeUnit(1779000216000), DateTime.utc(2026, 5, 17, 6, 43, 36));
+      expect(
+        UnixTimestamp.toDateTimeUnit(
+          1779000216000000000,
+          unit: UnixTimestampUnit.nanoseconds,
+        ),
+        DateTime.utc(2026, 5, 17, 6, 43, 36),
+      );
+      expect(
+        UnixTimestamp.nowAs(UnixTimestampUnit.milliseconds),
+        greaterThan(UnixTimestamp.now() * 1000 - 1000),
+      );
+      expect(
+        UnixTimestamp.startOfTodayAs(UnixTimestampUnit.milliseconds),
+        UnixTimestamp.startOfDay(UnixTimestamp.now()) * 1000,
+      );
+      expect(
+        UnixTimestamp.endOfTodayAs(UnixTimestampUnit.microseconds),
+        UnixTimestamp.endOfDay(UnixTimestamp.now()) * 1000000,
+      );
+
+      final info = UnixTimestamp.epochInfo(1779000216000);
+      expect(info['input'], 1779000216000);
+      expect(info['unit'], 'milliseconds');
+      expect(info['seconds'], sampleTs);
+      expect(info['milliseconds'], 1779000216000);
+      expect(info['microseconds'], 1779000216000000);
+      expect(info['nanoseconds'], 1779000216000000000);
+      expect(info['utc'], DateTime.utc(2026, 5, 17, 6, 43, 36));
+      expect(info['iso'], '2026-05-17T06:43:36.000Z');
+      expect(info['httpDate'], 'Sun, 17 May 2026 06:43:36 GMT');
+      expect(info['date'], '2026-05-17');
+      expect(info['time'], '06:43:36');
+      expect(info['dateTime'], '2026-05-17 06:43:36');
+      expect(info['timezone'], isA<Map<String, Object>>());
+      expect(info['isValid'], isTrue);
+
+      final nanoInfo = UnixTimestamp.epochInfo(
+        1779000216000000000,
+        unit: UnixTimestampUnit.nanoseconds,
+      );
+      expect(nanoInfo['unit'], 'nanoseconds');
+      expect(nanoInfo['seconds'], sampleTs);
+
+      expect(UnixTimestamp.fromDateInput('1779000216000'), sampleTs);
+      expect(UnixTimestamp.fromDateInput('2026-05-17T06:43:36Z'), sampleTs);
+      expect(UnixTimestamp.fromDateInput('2026-05-17 06:43:36'), sampleTs);
+      expect(
+        UnixTimestamp.fromDateInput('05/17/2026 06:43:36', format: UnixDateInputFormat.mdy),
+        sampleTs,
+      );
+      expect(
+        UnixTimestamp.fromDateInput('17-05-2026 06:43:36', format: UnixDateInputFormat.dmy),
+        sampleTs,
+      );
+      expect(
+        UnixTimestamp.fromDateInput('Sun, 17 May 2026 06:43:36 GMT'),
+        sampleTs,
+      );
+
+      expect(
+        UnixTimestamp.batchNormalizeToSeconds(<int>[sampleTs, 1779000216000]),
+        <int>[sampleTs, sampleTs],
+      );
+      expect(
+        UnixTimestamp.batchEpochInfo(<int>[sampleTs, 1779000216000])
+            .map((info) => info['seconds'])
+            .toList(),
+        <Object>[sampleTs, sampleTs],
+      );
+      expect(
+        UnixTimestamp.secondsToDurationBreakdown(
+            31557600 + 2629743 + 604800 + 86400 + 3600 + 60 + 1),
+        <String, int>{
+          'years': 1,
+          'months': 1,
+          'weeks': 1,
+          'days': 1,
+          'hours': 1,
+          'minutes': 1,
+          'seconds': 1,
+        },
+      );
+      expect(UnixTimestamp.toHex(sampleTs), '0x6a096398');
+      expect(UnixTimestamp.toHex(sampleTs, prefix: false), '6a096398');
+      expect(UnixTimestamp.fromHex('0x6a096398'), sampleTs);
+      expect(UnixTimestamp.maxInt32Timestamp(), 2147483647);
+      expect(UnixTimestamp.year2038LimitUtc(), DateTime.utc(2038, 1, 19, 3, 14, 7));
+      expect(UnixTimestamp.isYear2038Safe(sampleTs), isTrue);
+      expect(UnixTimestamp.isYear2038Safe(2147483648000), isFalse);
     });
   });
 
@@ -176,12 +329,18 @@ void main() {
       expect(UnixTimestamp.isValidSeconds(-1), isFalse);
       expect(UnixTimestamp.isValidMs(1704067200000), isTrue);
       expect(UnixTimestamp.isValidUs(1704067200000000), isTrue);
+      expect(UnixTimestamp.isValidNs(1704067200000000000), isTrue);
       expect(UnixTimestamp.detectUnit(knownTs), 'seconds');
       expect(UnixTimestamp.detectUnit(1704067200000), 'milliseconds');
       expect(UnixTimestamp.detectUnit(1704067200000000), 'microseconds');
-      expect(UnixTimestamp.detectUnit(999999999999999999), 'unknown');
+      expect(UnixTimestamp.detectUnit(1704067200000000000), 'nanoseconds');
+      expect(UnixTimestamp.detectUnit(9223372036854775807), 'unknown');
       expect(UnixTimestamp.normalizeToSeconds(1704067200000), knownTs);
       expect(UnixTimestamp.normalizeToSeconds(1704067200000000), knownTs);
+      expect(UnixTimestamp.normalizeToSeconds(1704067200000000000), knownTs);
+      expect(UnixTimestamp.normalizeToMilliseconds(knownTs), 1704067200000);
+      expect(UnixTimestamp.normalizeToMicroseconds(knownTs), 1704067200000000);
+      expect(UnixTimestamp.normalizeToNanoseconds(knownTs), 1704067200000000000);
       expect(UnixTimestamp.isLeapYear(knownTs), isTrue);
       expect(UnixTimestamp.isDST(knownTs), isA<bool>());
     });
@@ -324,6 +483,8 @@ void main() {
       expect(knownTs.toHttpDate(), 'Mon, 01 Jan 2024 00:00:00 GMT');
       expect(sampleTs.toDate(), '2026-05-17');
       expect(sampleTs.toIso8601(), '2026-05-17T06:43:36.000Z');
+      expect(sampleTs.toDateTimeZone('Asia/Riyadh'), DateTime.utc(2026, 5, 17, 9, 43, 36));
+      expect(sampleTs.formatInTimeZone('HH:mm:ss', 'Asia/Riyadh'), '09:43:36');
       expect(sampleTs.isWeekend, isTrue);
       expect(sampleTs.startOfDay, 1778976000);
       expect(sampleTs.startOfDay.toDate(), '2026-05-17');
@@ -382,6 +543,20 @@ void main() {
       expect(1704067200000.unit, 'milliseconds');
       expect(1704067200000.normalizedSeconds, knownTs);
       expect(1779000216000.normalizedSeconds, sampleTs);
+      expect(knownTs.normalizedMilliseconds, 1704067200000);
+      expect(knownTs.normalizedMicroseconds, 1704067200000000);
+      expect(knownTs.normalizedNanoseconds, 1704067200000000000);
+      expect(
+        1779000216000.convertUnixUnit(
+          to: UnixTimestampUnit.seconds,
+        ),
+        sampleTs,
+      );
+      expect(1779000216000.toDateTimeUnit(), DateTime.utc(2026, 5, 17, 6, 43, 36));
+      expect(sampleTs.epochInfo(), containsPair('iso', '2026-05-17T06:43:36.000Z'));
+      expect(90061.secondsDurationBreakdown, containsPair('hours', 1));
+      expect(sampleTs.toUnixHex(), '0x6a096398');
+      expect(sampleTs.isYear2038Safe, isTrue);
       expect(knownTs.isLeapYear, isTrue);
       expect(knownTs.toJson(), containsPair('timestamp', knownTs));
       expect(sampleTs.toJson(), containsPair('ms', 1779000216000));
@@ -395,6 +570,8 @@ void main() {
       expect(dateTime.toUnixSeconds(), knownTs);
       expect(dateTime.toUnixMs(), 1704067200000);
       expect(dateTime.toUnixUs(), 1704067200000000);
+      expect(dateTime.toUnixNano(), 1704067200000000000);
+      expect(dateTime.toUnixUnit(UnixTimestampUnit.milliseconds), 1704067200000);
       expect(DateTime.now().humanize(), 'just now');
       expect(DateTime.now().humanizeShort(), matches(RegExp(r'^\d+[smhdwy]$')));
       expect(dateTime.toUnixJson(), containsPair('timestamp', knownTs));

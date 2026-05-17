@@ -34,6 +34,26 @@ extension UnixTimestampIntExtensions on int {
     return UnixTimestamp.toDateTimeOffset(this, offset);
   }
 
+  /// Converts this Unix second value to wall-clock time in a supported fixed-offset [zone].
+  ///
+  /// Example:
+  /// ```dart
+  /// 1779000216.toDateTimeZone('Asia/Riyadh');
+  /// ```
+  DateTime toDateTimeZone(String zone) {
+    return UnixTimestamp.toDateTimeZone(this, zone);
+  }
+
+  /// Formats this Unix second value in a supported fixed-offset [zone].
+  ///
+  /// Example:
+  /// ```dart
+  /// 1779000216.formatInTimeZone('HH:mm:ss', 'Asia/Riyadh'); // '09:43:36'
+  /// ```
+  String formatInTimeZone(String pattern, String zone) {
+    return UnixTimestamp.formatInTimeZone(this, pattern, zone);
+  }
+
   /// Formats this timestamp as `yyyy-MM-dd`.
   ///
   /// Example:
@@ -594,6 +614,102 @@ extension UnixTimestampIntExtensions on int {
     return UnixTimestamp.normalizeToSeconds(this);
   }
 
+  /// Normalizes this timestamp-like integer to Unix milliseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1704067200.normalizedMilliseconds; // 1704067200000
+  /// ```
+  int get normalizedMilliseconds {
+    return UnixTimestamp.normalizeToMilliseconds(this);
+  }
+
+  /// Normalizes this timestamp-like integer to Unix microseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1704067200.normalizedMicroseconds; // 1704067200000000
+  /// ```
+  int get normalizedMicroseconds {
+    return UnixTimestamp.normalizeToMicroseconds(this);
+  }
+
+  /// Normalizes this timestamp-like integer to Unix nanoseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1704067200.normalizedNanoseconds; // 1704067200000000000
+  /// ```
+  int get normalizedNanoseconds {
+    return UnixTimestamp.normalizeToNanoseconds(this);
+  }
+
+  /// Converts this integer between epoch timestamp units.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1779000216000.convertUnixUnit(
+  ///   from: UnixTimestampUnit.milliseconds,
+  ///   to: UnixTimestampUnit.seconds,
+  /// ); // 1779000216
+  /// ```
+  int convertUnixUnit({
+    UnixTimestampUnit? from,
+    required UnixTimestampUnit to,
+  }) {
+    return UnixTimestamp.convertUnit(this, from: from, to: to);
+  }
+
+  /// Converts this epoch value to a `DateTime`, auto-detecting its unit when omitted.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1779000216000.toDateTimeUnit(); // UTC DateTime
+  /// ```
+  DateTime toDateTimeUnit({UnixTimestampUnit? unit, bool local = false}) {
+    return UnixTimestamp.toDateTimeUnit(this, unit: unit, local: local);
+  }
+
+  /// Returns a conversion-tool summary for this epoch value.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1779000216.epochInfo()['iso']; // '2026-05-17T06:43:36.000Z'
+  /// ```
+  Map<String, Object> epochInfo({UnixTimestampUnit? unit}) {
+    return UnixTimestamp.epochInfo(this, unit: unit);
+  }
+
+  /// Treats this integer as duration seconds and breaks it into units.
+  ///
+  /// Example:
+  /// ```dart
+  /// 90061.secondsDurationBreakdown; // {'hours': 1, 'minutes': 1, ...}
+  /// ```
+  Map<String, int> get secondsDurationBreakdown {
+    return UnixTimestamp.secondsToDurationBreakdown(this);
+  }
+
+  /// Converts this Unix seconds value to hexadecimal.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1779000216.toUnixHex(); // '0x6a096398'
+  /// ```
+  String toUnixHex({bool prefix = true}) {
+    return UnixTimestamp.toHex(this, prefix: prefix);
+  }
+
+  /// Returns `true` when this value fits in a signed 32-bit Unix seconds field.
+  ///
+  /// Example:
+  /// ```dart
+  /// 1779000216.isYear2038Safe; // true
+  /// ```
+  bool get isYear2038Safe {
+    return UnixTimestamp.isYear2038Safe(this);
+  }
+
   /// Returns `true` when this timestamp's UTC year is a leap year.
   ///
   /// Example:
@@ -664,7 +780,27 @@ extension UnixTimestampDateTimeExtensions on DateTime {
   /// DateTime.utc(2024, 1, 1).toUnixUs(); // 1704067200000000
   /// ```
   int toUnixUs() {
-    return toUtc().microsecondsSinceEpoch;
+    return UnixTimestamp.fromDateTimeUs(this);
+  }
+
+  /// Converts this `DateTime` to simulated Unix nanoseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// DateTime.utc(2024, 1, 1).toUnixNano(); // 1704067200000000000
+  /// ```
+  int toUnixNano() {
+    return UnixTimestamp.fromDateTimeNano(this);
+  }
+
+  /// Converts this `DateTime` to the requested epoch [unit].
+  ///
+  /// Example:
+  /// ```dart
+  /// DateTime.utc(2026, 5, 17).toUnixUnit(UnixTimestampUnit.milliseconds);
+  /// ```
+  int toUnixUnit(UnixTimestampUnit unit) {
+    return UnixTimestamp.fromDateTimeUnit(this, unit);
   }
 
   /// Humanizes this `DateTime` relative to now.

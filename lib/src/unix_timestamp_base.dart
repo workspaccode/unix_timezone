@@ -1,3 +1,4 @@
+import 'unix_timestamp_timezone.dart';
 import 'unix_timestamp_utils.dart';
 
 const int _secondsPerMinute = 60;
@@ -7,6 +8,54 @@ const int _secondsPerWeek = 7 * _secondsPerDay;
 final int _maxValidSeconds = DateTime.utc(2100, 12, 31, 23, 59, 59).millisecondsSinceEpoch ~/ 1000;
 final int _maxValidMs = _maxValidSeconds * 1000 + 999;
 final int _maxValidUs = _maxValidSeconds * 1000000 + 999999;
+final int _maxValidNs = _maxValidSeconds * 1000000000 + 999999999;
+
+/// Timestamp units used by epoch conversion tools.
+///
+/// Example:
+/// ```dart
+/// UnixTimestamp.convertUnit(
+///   1779000216,
+///   from: UnixTimestampUnit.seconds,
+///   to: UnixTimestampUnit.milliseconds,
+/// ); // 1779000216000
+/// ```
+enum UnixTimestampUnit {
+  /// Unix seconds.
+  seconds,
+
+  /// Unix milliseconds.
+  milliseconds,
+
+  /// Unix microseconds.
+  microseconds,
+
+  /// Simulated Unix nanoseconds.
+  nanoseconds,
+}
+
+/// Preferred date order for flexible date-to-epoch parsing.
+///
+/// Example:
+/// ```dart
+/// UnixTimestamp.fromDateInput(
+///   '17-05-2026 06:43:36',
+///   format: UnixDateInputFormat.dmy,
+/// ); // 1779000216
+/// ```
+enum UnixDateInputFormat {
+  /// Infer the date order from the input shape.
+  auto,
+
+  /// Parse dates as year-month-day.
+  ymd,
+
+  /// Parse dates as month-day-year.
+  mdy,
+
+  /// Parse dates as day-month-year.
+  dmy,
+}
 
 /// A static API for Unix timestamp creation, conversion, formatting, comparison, and periods.
 final class UnixTimestamp {
@@ -125,6 +174,26 @@ final class UnixTimestamp {
     return dateTime.toUtc().millisecondsSinceEpoch;
   }
 
+  /// Converts [dateTime] to Unix microseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.fromDateTimeUs(DateTime.utc(2024, 1, 1)); // 1704067200000000
+  /// ```
+  static int fromDateTimeUs(DateTime dateTime) {
+    return dateTime.toUtc().microsecondsSinceEpoch;
+  }
+
+  /// Converts [dateTime] to simulated Unix nanoseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.fromDateTimeNano(DateTime.utc(2024, 1, 1)); // 1704067200000000000
+  /// ```
+  static int fromDateTimeNano(DateTime dateTime) {
+    return fromDateTimeUs(dateTime) * 1000;
+  }
+
   /// Converts Unix milliseconds [milliseconds] to a UTC `DateTime`.
   ///
   /// Example:
@@ -143,6 +212,306 @@ final class UnixTimestamp {
   /// ```
   static DateTime msToDateTimeLocal(int milliseconds) {
     return DateTime.fromMillisecondsSinceEpoch(milliseconds).toLocal();
+  }
+
+  /// Converts Unix microseconds [microseconds] to a UTC `DateTime`.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.usToDateTimeUtc(1704067200000000);
+  /// ```
+  static DateTime usToDateTimeUtc(int microseconds) {
+    return DateTime.fromMicrosecondsSinceEpoch(microseconds, isUtc: true);
+  }
+
+  /// Converts Unix microseconds [microseconds] to a local `DateTime`.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.usToDateTimeLocal(1704067200000000);
+  /// ```
+  static DateTime usToDateTimeLocal(int microseconds) {
+    return DateTime.fromMicrosecondsSinceEpoch(microseconds).toLocal();
+  }
+
+  /// Converts simulated Unix nanoseconds [nanoseconds] to a UTC `DateTime`.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.nanoToDateTimeUtc(1704067200000000000);
+  /// ```
+  static DateTime nanoToDateTimeUtc(int nanoseconds) {
+    return DateTime.fromMicrosecondsSinceEpoch(nanoseconds ~/ 1000, isUtc: true);
+  }
+
+  /// Converts simulated Unix nanoseconds [nanoseconds] to a local `DateTime`.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.nanoToDateTimeLocal(1704067200000000000);
+  /// ```
+  static DateTime nanoToDateTimeLocal(int nanoseconds) {
+    return DateTime.fromMicrosecondsSinceEpoch(nanoseconds ~/ 1000).toLocal();
+  }
+
+  /// Converts an epoch [value] from one unit to another.
+  ///
+  /// If [from] is omitted, the unit is auto-detected from [value].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.convertUnit(
+  ///   1779000216000,
+  ///   to: UnixTimestampUnit.seconds,
+  /// ); // 1779000216
+  /// ```
+  static int convertUnit(
+    int value, {
+    UnixTimestampUnit? from,
+    required UnixTimestampUnit to,
+  }) {
+    final resolvedFrom = from ?? _requireDetectedUnit(value);
+    if (resolvedFrom == to) {
+      return value;
+    }
+
+    final nanoseconds = value * _nanosecondsPerUnit(resolvedFrom);
+    return nanoseconds ~/ _nanosecondsPerUnit(to);
+  }
+
+  /// Converts [dateTime] to the requested epoch [unit].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.fromDateTimeUnit(DateTime.utc(2026, 5, 17), UnixTimestampUnit.milliseconds);
+  /// ```
+  static int fromDateTimeUnit(DateTime dateTime, UnixTimestampUnit unit) {
+    return switch (unit) {
+      UnixTimestampUnit.seconds => fromDateTime(dateTime),
+      UnixTimestampUnit.milliseconds => fromDateTimeMs(dateTime),
+      UnixTimestampUnit.microseconds => fromDateTimeUs(dateTime),
+      UnixTimestampUnit.nanoseconds => fromDateTimeNano(dateTime),
+    };
+  }
+
+  /// Converts an epoch [value] to a `DateTime`, auto-detecting the input unit when omitted.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.toDateTimeUnit(1779000216000); // UTC DateTime
+  /// ```
+  static DateTime toDateTimeUnit(
+    int value, {
+    UnixTimestampUnit? unit,
+    bool local = false,
+  }) {
+    final resolvedUnit = unit ?? _requireDetectedUnit(value);
+    final seconds = convertUnit(value, from: resolvedUnit, to: UnixTimestampUnit.seconds);
+    return local ? toDateTimeLocal(seconds) : toDateTimeUtc(seconds);
+  }
+
+  /// Returns the current timestamp in the requested [unit].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.nowAs(UnixTimestampUnit.milliseconds);
+  /// ```
+  static int nowAs(UnixTimestampUnit unit) {
+    return fromDateTimeUnit(DateTime.now().toUtc(), unit);
+  }
+
+  /// Returns the start of today's date in the requested [unit].
+  ///
+  /// Set [local] to `true` to use the device's local day instead of the UTC day.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.startOfTodayAs(UnixTimestampUnit.seconds);
+  /// ```
+  static int startOfTodayAs(UnixTimestampUnit unit, {bool local = false}) {
+    final current = local ? DateTime.now() : DateTime.now().toUtc();
+    final start = local
+        ? DateTime(current.year, current.month, current.day)
+        : DateTime.utc(current.year, current.month, current.day);
+    return fromDateTimeUnit(start, unit);
+  }
+
+  /// Returns the end of today's date in the requested [unit].
+  ///
+  /// Set [local] to `true` to use the device's local day instead of the UTC day.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.endOfTodayAs(UnixTimestampUnit.milliseconds);
+  /// ```
+  static int endOfTodayAs(UnixTimestampUnit unit, {bool local = false}) {
+    final startSeconds = convertUnit(
+      startOfTodayAs(unit, local: local),
+      from: unit,
+      to: UnixTimestampUnit.seconds,
+    );
+    final endSeconds = endOfDay(startSeconds);
+    return convertUnit(endSeconds, from: UnixTimestampUnit.seconds, to: unit);
+  }
+
+  /// Returns a conversion-tool summary for an epoch [value].
+  ///
+  /// When [unit] is omitted, the unit is auto-detected using [detectUnit].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.epochInfo(1779000216)['iso']; // '2026-05-17T06:43:36.000Z'
+  /// ```
+  static Map<String, Object> epochInfo(int value, {UnixTimestampUnit? unit}) {
+    final resolvedUnit = unit ?? _unitFromName(detectUnit(value));
+    if (resolvedUnit == null) {
+      throw ArgumentError.value(value, 'value', 'Unknown timestamp unit');
+    }
+
+    final seconds = convertUnit(value, from: resolvedUnit, to: UnixTimestampUnit.seconds);
+    final milliseconds = convertUnit(value, from: resolvedUnit, to: UnixTimestampUnit.milliseconds);
+    final microseconds = convertUnit(value, from: resolvedUnit, to: UnixTimestampUnit.microseconds);
+    final nanoseconds = convertUnit(value, from: resolvedUnit, to: UnixTimestampUnit.nanoseconds);
+    final utc = toDateTimeUtc(seconds);
+    final local = toDateTimeLocal(seconds);
+
+    return <String, Object>{
+      'input': value,
+      'inputUnit': _unitName(resolvedUnit),
+      'unit': _unitName(resolvedUnit),
+      'seconds': seconds,
+      'milliseconds': milliseconds,
+      'microseconds': microseconds,
+      'nanoseconds': nanoseconds,
+      'utc': utc,
+      'local': local,
+      'iso': toIso8601(seconds),
+      'httpDate': toHttpDate(seconds),
+      'date': toDate(seconds),
+      'time': toTime(seconds),
+      'dateTime': toDateTimeString(seconds),
+      'localDateTime': format(seconds, 'yyyy-MM-dd HH:mm:ss', local: true),
+      'timezone': currentTimeZone(),
+      'isValid': isValidSeconds(seconds),
+    };
+  }
+
+  /// Returns conversion-tool summaries for multiple epoch [values].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.batchEpochInfo([1779000216, 1779000216000]);
+  /// ```
+  static List<Map<String, Object>> batchEpochInfo(
+    Iterable<int> values, {
+    UnixTimestampUnit? unit,
+  }) {
+    return values.map((value) => epochInfo(value, unit: unit)).toList(growable: false);
+  }
+
+  /// Normalizes multiple timestamp-like [values] to Unix seconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.batchNormalizeToSeconds([1779000216, 1779000216000]);
+  /// ```
+  static List<int> batchNormalizeToSeconds(Iterable<int> values) {
+    return values.map(normalizeToSeconds).toList(growable: false);
+  }
+
+  /// Breaks a duration in [seconds] into approximate years/months plus exact smaller units.
+  ///
+  /// A year is treated as `365.25` days and a month as `30.437` days, matching
+  /// common epoch-converter reference values.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.secondsToDurationBreakdown(90061);
+  /// ```
+  static Map<String, int> secondsToDurationBreakdown(int seconds) {
+    assert(seconds >= 0, 'seconds must be non-negative');
+    var remaining = seconds;
+    const secondsPerApproxYear = 31557600;
+    const secondsPerApproxMonth = 2629743;
+
+    final years = remaining ~/ secondsPerApproxYear;
+    remaining %= secondsPerApproxYear;
+    final months = remaining ~/ secondsPerApproxMonth;
+    remaining %= secondsPerApproxMonth;
+    final weeks = remaining ~/ _secondsPerWeek;
+    remaining %= _secondsPerWeek;
+    final days = remaining ~/ _secondsPerDay;
+    remaining %= _secondsPerDay;
+    final hours = remaining ~/ _secondsPerHour;
+    remaining %= _secondsPerHour;
+    final minutes = remaining ~/ _secondsPerMinute;
+    remaining %= _secondsPerMinute;
+
+    return <String, int>{
+      'years': years,
+      'months': months,
+      'weeks': weeks,
+      'days': days,
+      'hours': hours,
+      'minutes': minutes,
+      'seconds': remaining,
+    };
+  }
+
+  /// Converts Unix [seconds] to a hexadecimal timestamp.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.toHex(1779000216); // '0x6a096398'
+  /// ```
+  static String toHex(int seconds, {bool prefix = true}) {
+    final hex = seconds.toRadixString(16);
+    return prefix ? '0x$hex' : hex;
+  }
+
+  /// Parses a hexadecimal Unix timestamp into seconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.fromHex('0x6a096398'); // 1779000216
+  /// ```
+  static int fromHex(String hex) {
+    final normalized = hex.trim().toLowerCase().replaceFirst(RegExp(r'^0x'), '');
+    if (normalized.isEmpty) {
+      throw FormatException('Hex timestamp must not be empty', hex);
+    }
+    return int.parse(normalized, radix: 16);
+  }
+
+  /// Returns the maximum signed 32-bit Unix timestamp.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.maxInt32Timestamp(); // 2147483647
+  /// ```
+  static int maxInt32Timestamp() {
+    return 2147483647;
+  }
+
+  /// Returns the UTC `DateTime` for the signed 32-bit Unix timestamp limit.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.year2038LimitUtc();
+  /// ```
+  static DateTime year2038LimitUtc() {
+    return toDateTimeUtc(maxInt32Timestamp());
+  }
+
+  /// Returns `true` when [value] fits in a signed 32-bit Unix seconds field.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.isYear2038Safe(1779000216); // true
+  /// ```
+  static bool isYear2038Safe(int value) {
+    final seconds = normalizeToSeconds(value);
+    return seconds >= 0 && seconds <= maxInt32Timestamp();
   }
 
   /// Parses an ISO 8601 string into Unix seconds.
@@ -213,6 +582,57 @@ final class UnixTimestamp {
     return fromDateTime(dateTime);
   }
 
+  /// Parses a flexible date/time input into Unix seconds.
+  ///
+  /// Supports epoch values, ISO 8601, HTTP/RFC-style dates, `Y-M-D`, `M/D/Y`,
+  /// and `D-M-Y` inputs. When the input has no timezone, [local] controls
+  /// whether it is interpreted as local time or UTC.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.fromDateInput('17-05-2026 06:43:36', format: UnixDateInputFormat.dmy);
+  /// ```
+  static int fromDateInput(
+    String input, {
+    UnixDateInputFormat format = UnixDateInputFormat.auto,
+    bool local = false,
+  }) {
+    final trimmed = input.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Date input must not be empty');
+    }
+
+    final numeric = int.tryParse(trimmed);
+    if (numeric != null) {
+      return normalizeToSeconds(numeric);
+    }
+
+    final httpLike = RegExp(
+      r'([A-Za-z]{3,}|,\s*\d{1,2}\s+[A-Za-z]{3}|GMT|UTC|UT|[+-]\d{2}:?\d{2})',
+      caseSensitive: false,
+    ).hasMatch(trimmed);
+    if (httpLike) {
+      try {
+        return fromHttpDate(trimmed);
+      } on FormatException {
+        // Continue to ISO/numeric parsing below.
+      }
+    }
+
+    final hasExplicitZone =
+        RegExp(r'(Z|[+-]\d{2}:?\d{2})$', caseSensitive: false).hasMatch(trimmed);
+    if (hasExplicitZone) {
+      return fromDateTime(DateTime.parse(trimmed));
+    }
+
+    final numericDate = _parseNumericDateInput(trimmed, format, local: local);
+    if (numericDate != null) {
+      return fromDateTime(numericDate);
+    }
+
+    return fromDateTime(DateTime.parse(trimmed));
+  }
+
   /// Formats Unix [seconds] using simple tokens.
   ///
   /// Supported tokens are `yyyy`, `MMMM`, `MMM`, `MM`, `dd`, `HH`, `mm`, `ss`,
@@ -224,25 +644,7 @@ final class UnixTimestamp {
   /// ```
   static String format(int seconds, String pattern, {bool local = false}) {
     final dateTime = local ? toDateTimeLocal(seconds) : toDateTimeUtc(seconds);
-    final replacements = <String, String>{
-      'EEEE': UnixTimestampUtils.weekdayFull(dateTime.weekday),
-      'MMMM': UnixTimestampUtils.monthFull(dateTime.month),
-      'yyyy': dateTime.year.toString().padLeft(4, '0'),
-      'SSS': UnixTimestampUtils.threeDigits(dateTime.millisecond),
-      'MMM': UnixTimestampUtils.monthShort(dateTime.month),
-      'MM': UnixTimestampUtils.twoDigits(dateTime.month),
-      'dd': UnixTimestampUtils.twoDigits(dateTime.day),
-      'HH': UnixTimestampUtils.twoDigits(dateTime.hour),
-      'mm': UnixTimestampUtils.twoDigits(dateTime.minute),
-      'ss': UnixTimestampUtils.twoDigits(dateTime.second),
-      'E': UnixTimestampUtils.weekdayShort(dateTime.weekday),
-    };
-
-    var output = pattern;
-    for (final entry in replacements.entries) {
-      output = output.replaceAll(entry.key, entry.value);
-    }
-    return output;
+    return _formatDateTime(dateTime, pattern);
   }
 
   /// Formats Unix [seconds] as `yyyy-MM-dd`.
@@ -880,11 +1282,21 @@ final class UnixTimestamp {
     return value >= 0 && value <= _maxValidUs;
   }
 
+  /// Returns `true` when [value] is a simulated nanosecond timestamp from epoch through year 2100.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.isValidNs(1704067200000000000); // true
+  /// ```
+  static bool isValidNs(int value) {
+    return value >= 0 && value <= _maxValidNs;
+  }
+
   /// Detects the likely unit for [value].
   ///
   /// Example:
   /// ```dart
-  /// UnixTimestamp.detectUnit(1704067200000); // 'milliseconds'
+  /// UnixTimestamp.detectUnit(1704067200000000000); // 'nanoseconds'
   /// ```
   static String detectUnit(int value) {
     if (isValidSeconds(value)) {
@@ -896,10 +1308,13 @@ final class UnixTimestamp {
     if (value >= 100000000000000 && isValidUs(value)) {
       return 'microseconds';
     }
+    if (value >= 100000000000000000 && isValidNs(value)) {
+      return 'nanoseconds';
+    }
     return 'unknown';
   }
 
-  /// Normalizes second, millisecond, or microsecond [value] to Unix seconds.
+  /// Normalizes second, millisecond, microsecond, or nanosecond [value] to Unix seconds.
   ///
   /// Example:
   /// ```dart
@@ -910,8 +1325,51 @@ final class UnixTimestamp {
       'seconds' => value,
       'milliseconds' => value ~/ 1000,
       'microseconds' => value ~/ 1000000,
+      'nanoseconds' => value ~/ 1000000000,
       _ => throw ArgumentError.value(value, 'value', 'Unknown timestamp unit'),
     };
+  }
+
+  /// Normalizes second, millisecond, microsecond, or nanosecond [value] to Unix milliseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.normalizeToMilliseconds(1704067200); // 1704067200000
+  /// ```
+  static int normalizeToMilliseconds(int value) {
+    final unit = _unitFromName(detectUnit(value));
+    if (unit == null) {
+      throw ArgumentError.value(value, 'value', 'Unknown timestamp unit');
+    }
+    return convertUnit(value, from: unit, to: UnixTimestampUnit.milliseconds);
+  }
+
+  /// Normalizes second, millisecond, microsecond, or nanosecond [value] to Unix microseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.normalizeToMicroseconds(1704067200); // 1704067200000000
+  /// ```
+  static int normalizeToMicroseconds(int value) {
+    final unit = _unitFromName(detectUnit(value));
+    if (unit == null) {
+      throw ArgumentError.value(value, 'value', 'Unknown timestamp unit');
+    }
+    return convertUnit(value, from: unit, to: UnixTimestampUnit.microseconds);
+  }
+
+  /// Normalizes second, millisecond, microsecond, or nanosecond [value] to Unix nanoseconds.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.normalizeToNanoseconds(1704067200); // 1704067200000000000
+  /// ```
+  static int normalizeToNanoseconds(int value) {
+    final unit = _unitFromName(detectUnit(value));
+    if (unit == null) {
+      throw ArgumentError.value(value, 'value', 'Unknown timestamp unit');
+    }
+    return convertUnit(value, from: unit, to: UnixTimestampUnit.nanoseconds);
   }
 
   /// Returns `true` when the UTC year containing [ts] is a leap year.
@@ -984,6 +1442,150 @@ final class UnixTimestamp {
       'offset': UnixTimestampUtils.formatOffset(offset),
       'offsetMinutes': offset.inMinutes,
     };
+  }
+
+  /// Returns the current device timezone as a fixed-offset `UnixTimeZone`.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.currentUnixTimeZone().offsetMinutes;
+  /// ```
+  static UnixTimeZone currentUnixTimeZone() {
+    final offset = currentTimeZoneOffset();
+    final offsetString = UnixTimestampUtils.formatOffset(offset);
+    return UnixTimeZone(
+      id: currentTimeZoneName(),
+      name: currentTimeZoneName(),
+      offset: offset,
+      aliases: <String>[offsetString],
+    );
+  }
+
+  /// Returns current device timezone details or a supported [zone] by id, alias, or offset.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.getTimeZone('Asia/Riyadh'); // {'offset': '+03:00', ...}
+  /// ```
+  static Map<String, Object> getTimeZone([String? zone]) {
+    if (zone == null) {
+      return currentTimeZone();
+    }
+    return requireTimeZone(zone).toMap();
+  }
+
+  /// Returns all available fixed-offset zones and common aliases.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.availableTimeZones().first.id;
+  /// ```
+  static List<UnixTimeZone> availableTimeZones({
+    bool includeFixedOffsets = true,
+    bool includeCommonAliases = true,
+    int fixedOffsetStepMinutes = 15,
+  }) {
+    final zones = <UnixTimeZone>[];
+    if (includeFixedOffsets) {
+      zones.addAll(UnixTimeZoneRegistry.fixedOffsetZones(stepMinutes: fixedOffsetStepMinutes));
+    }
+    if (includeCommonAliases) {
+      zones.addAll(UnixTimeZoneRegistry.commonZones);
+    }
+    return List<UnixTimeZone>.unmodifiable(zones);
+  }
+
+  /// Returns available timezone ids.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.availableTimeZoneNames().contains('Asia/Riyadh');
+  /// ```
+  static List<String> availableTimeZoneNames({
+    bool includeFixedOffsets = true,
+    bool includeCommonAliases = true,
+    int fixedOffsetStepMinutes = 15,
+  }) {
+    return availableTimeZones(
+      includeFixedOffsets: includeFixedOffsets,
+      includeCommonAliases: includeCommonAliases,
+      fixedOffsetStepMinutes: fixedOffsetStepMinutes,
+    ).map((zone) => zone.id).toList(growable: false);
+  }
+
+  /// Finds a supported timezone by id, alias, or offset string.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.findTimeZone('Asia/Riyadh')?.offset.inHours; // 3
+  /// ```
+  static UnixTimeZone? findTimeZone(String zone) {
+    return UnixTimeZoneRegistry.find(zone);
+  }
+
+  /// Finds a supported timezone or throws when [zone] is unknown.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.requireTimeZone('+03:00').id; // 'UTC+03:00'
+  /// ```
+  static UnixTimeZone requireTimeZone(String zone) {
+    final found = findTimeZone(zone);
+    if (found == null) {
+      throw ArgumentError.value(zone, 'zone', 'Unsupported timezone');
+    }
+    return found;
+  }
+
+  /// Returns `true` when [zone] is supported by the built-in fixed-offset registry.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.isTimeZoneAvailable('Asia/Riyadh'); // true
+  /// ```
+  static bool isTimeZoneAvailable(String zone) {
+    return findTimeZone(zone) != null;
+  }
+
+  /// Returns the fixed UTC offset for [zone].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.timeZoneOffset('Asia/Riyadh'); // Duration(hours: 3)
+  /// ```
+  static Duration timeZoneOffset(String zone) {
+    return requireTimeZone(zone).offset;
+  }
+
+  /// Returns the fixed UTC offset for [zone] formatted as `+HH:mm`.
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.timeZoneOffsetString('Asia/Riyadh'); // '+03:00'
+  /// ```
+  static String timeZoneOffsetString(String zone) {
+    return requireTimeZone(zone).offsetString;
+  }
+
+  /// Converts Unix [seconds] to wall-clock time in a supported fixed-offset [zone].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.toDateTimeZone(1779000216, 'Asia/Riyadh');
+  /// ```
+  static DateTime toDateTimeZone(int seconds, String zone) {
+    return toDateTimeUtc(seconds).add(requireTimeZone(zone).offset);
+  }
+
+  /// Formats Unix [seconds] in a supported fixed-offset [zone].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestamp.formatInTimeZone(1779000216, 'HH:mm:ss', 'Asia/Riyadh'); // '09:43:36'
+  /// ```
+  static String formatInTimeZone(int seconds, String pattern, String zone) {
+    final dateTime = toDateTimeZone(seconds, zone);
+    return _formatDateTime(dateTime, pattern);
   }
 
   /// Returns the start of the UTC minute containing [ts].
@@ -1173,6 +1775,64 @@ int _positiveModulo(int value, int divisor) {
   return ((value % divisor) + divisor) % divisor;
 }
 
+int _nanosecondsPerUnit(UnixTimestampUnit unit) {
+  return switch (unit) {
+    UnixTimestampUnit.seconds => 1000000000,
+    UnixTimestampUnit.milliseconds => 1000000,
+    UnixTimestampUnit.microseconds => 1000,
+    UnixTimestampUnit.nanoseconds => 1,
+  };
+}
+
+String _unitName(UnixTimestampUnit unit) {
+  return switch (unit) {
+    UnixTimestampUnit.seconds => 'seconds',
+    UnixTimestampUnit.milliseconds => 'milliseconds',
+    UnixTimestampUnit.microseconds => 'microseconds',
+    UnixTimestampUnit.nanoseconds => 'nanoseconds',
+  };
+}
+
+String _formatDateTime(DateTime dateTime, String pattern) {
+  final replacements = <String, String>{
+    'EEEE': UnixTimestampUtils.weekdayFull(dateTime.weekday),
+    'MMMM': UnixTimestampUtils.monthFull(dateTime.month),
+    'yyyy': dateTime.year.toString().padLeft(4, '0'),
+    'SSS': UnixTimestampUtils.threeDigits(dateTime.millisecond),
+    'MMM': UnixTimestampUtils.monthShort(dateTime.month),
+    'MM': UnixTimestampUtils.twoDigits(dateTime.month),
+    'dd': UnixTimestampUtils.twoDigits(dateTime.day),
+    'HH': UnixTimestampUtils.twoDigits(dateTime.hour),
+    'mm': UnixTimestampUtils.twoDigits(dateTime.minute),
+    'ss': UnixTimestampUtils.twoDigits(dateTime.second),
+    'E': UnixTimestampUtils.weekdayShort(dateTime.weekday),
+  };
+
+  var output = pattern;
+  for (final entry in replacements.entries) {
+    output = output.replaceAll(entry.key, entry.value);
+  }
+  return output;
+}
+
+UnixTimestampUnit? _unitFromName(String name) {
+  return switch (name) {
+    'seconds' => UnixTimestampUnit.seconds,
+    'milliseconds' => UnixTimestampUnit.milliseconds,
+    'microseconds' => UnixTimestampUnit.microseconds,
+    'nanoseconds' => UnixTimestampUnit.nanoseconds,
+    _ => null,
+  };
+}
+
+UnixTimestampUnit _requireDetectedUnit(int value) {
+  final unit = _unitFromName(UnixTimestamp.detectUnit(value));
+  if (unit == null) {
+    throw ArgumentError.value(value, 'value', 'Unknown timestamp unit');
+  }
+  return unit;
+}
+
 DateTime _parseHttpDate(String value) {
   final trimmed = value.trim();
   final rfc1123 = RegExp(
@@ -1239,4 +1899,103 @@ DateTime _validUtcDate(int year, int month, int day, int hour, int minute, int s
     throw FormatException('Invalid calendar date');
   }
   return dateTime;
+}
+
+DateTime? _parseNumericDateInput(
+  String input,
+  UnixDateInputFormat format, {
+  required bool local,
+}) {
+  final match = RegExp(
+    r'^(\d{1,4})([-/])(\d{1,2})\2(\d{1,4})'
+    r'(?:[T\s]+(\d{1,2})(?::(\d{1,2})(?::(\d{1,2})(?:\.\d{1,6})?)?)?)?'
+    r'(?:\s*(AM|PM))?$',
+    caseSensitive: false,
+  ).firstMatch(input);
+  if (match == null) {
+    return null;
+  }
+
+  final first = match.group(1)!;
+  final separator = match.group(2)!;
+  final secondPart = match.group(3)!;
+  final third = match.group(4)!;
+  final resolvedFormat = _resolveDateInputFormat(format, separator, first);
+
+  late final int year;
+  late final int month;
+  late final int day;
+
+  switch (resolvedFormat) {
+    case UnixDateInputFormat.ymd:
+      year = _normalizeFlexibleYear(int.parse(first));
+      month = int.parse(secondPart);
+      day = int.parse(third);
+    case UnixDateInputFormat.mdy:
+      month = int.parse(first);
+      day = int.parse(secondPart);
+      year = _normalizeFlexibleYear(int.parse(third));
+    case UnixDateInputFormat.dmy:
+      day = int.parse(first);
+      month = int.parse(secondPart);
+      year = _normalizeFlexibleYear(int.parse(third));
+    case UnixDateInputFormat.auto:
+      throw StateError('auto should be resolved before parsing');
+  }
+
+  var hour = match.group(5) == null ? 0 : int.parse(match.group(5)!);
+  final minute = match.group(6) == null ? 0 : int.parse(match.group(6)!);
+  final second = match.group(7) == null ? 0 : int.parse(match.group(7)!);
+  final meridiem = match.group(8)?.toUpperCase();
+
+  if (meridiem != null) {
+    if (hour < 1 || hour > 12) {
+      throw FormatException('12-hour clock hour must be 1 through 12', input);
+    }
+    if (meridiem == 'PM' && hour != 12) {
+      hour += 12;
+    }
+    if (meridiem == 'AM' && hour == 12) {
+      hour = 0;
+    }
+  }
+
+  if (!local) {
+    return _validUtcDate(year, month, day, hour, minute, second);
+  }
+
+  final dateTime = DateTime(year, month, day, hour, minute, second);
+  if (dateTime.year != year ||
+      dateTime.month != month ||
+      dateTime.day != day ||
+      dateTime.hour != hour ||
+      dateTime.minute != minute ||
+      dateTime.second != second) {
+    throw FormatException('Invalid calendar date', input);
+  }
+  return dateTime;
+}
+
+UnixDateInputFormat _resolveDateInputFormat(
+  UnixDateInputFormat format,
+  String separator,
+  String firstPart,
+) {
+  if (format != UnixDateInputFormat.auto) {
+    return format;
+  }
+  if (firstPart.length == 4) {
+    return UnixDateInputFormat.ymd;
+  }
+  if (separator == '/') {
+    return UnixDateInputFormat.mdy;
+  }
+  return UnixDateInputFormat.dmy;
+}
+
+int _normalizeFlexibleYear(int year) {
+  if (year < 100) {
+    return year >= 70 ? 1900 + year : 2000 + year;
+  }
+  return year;
 }
