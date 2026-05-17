@@ -37,6 +37,21 @@ final class UnixTimestampUtils {
     'Dec',
   ];
 
+  static const List<String> _monthsFull = <String>[
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
   /// Returns `true` when [year] is a Gregorian leap year.
   ///
   /// Example:
@@ -108,6 +123,17 @@ final class UnixTimestampUtils {
     return _monthsShort[month - 1];
   }
 
+  /// Returns a full English month name for a one-based [month].
+  ///
+  /// Example:
+  /// ```dart
+  /// UnixTimestampUtils.monthFull(1); // 'January'
+  /// ```
+  static String monthFull(int month) {
+    RangeError.checkValueInInterval(month, 1, 12, 'month');
+    return _monthsFull[month - 1];
+  }
+
   /// Parses a short English month name into a one-based month number.
   ///
   /// Example:
@@ -117,7 +143,8 @@ final class UnixTimestampUtils {
   static int monthFromShort(String value) {
     final normalized = value.trim().toLowerCase();
     for (var i = 0; i < _monthsShort.length; i += 1) {
-      if (_monthsShort[i].toLowerCase() == normalized) {
+      if (_monthsShort[i].toLowerCase() == normalized ||
+          _monthsFull[i].toLowerCase() == normalized) {
         return i + 1;
       }
     }

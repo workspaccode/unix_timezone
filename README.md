@@ -70,10 +70,33 @@ final fromHttp = UnixTimestamp.fromHttpDate('Mon, 01 Jan 2024 00:00:00 GMT');
 final fromDate = UnixTimestamp.fromDateString('2024-01-01');
 ```
 
+### Example: `1779000216`
+
+```dart
+const ts = 1779000216;
+
+UnixTimestamp.toDateTimeUtc(ts);
+// 2026-05-17 06:43:36.000Z
+
+UnixTimestamp.toDateTimeOffset(ts, const Duration(hours: 3));
+// 2026-05-17 09:43:36.000
+
+UnixTimestamp.fromDateTime(DateTime.utc(2026, 5, 17, 6, 43, 36));
+// 1779000216
+
+UnixTimestamp.fromIso8601('2026-05-17T06:43:36Z');
+// 1779000216
+
+UnixTimestamp.fromDateString('2026-05-17');
+// 1778976000, midnight UTC at the start of 2026-05-17
+```
+
 ## FORMAT
 
 ```dart
 UnixTimestamp.format(1704067200, 'yyyy-MM-dd HH:mm:ss EEEE');
+UnixTimestamp.format(1779000216, 'EEEE, MMM dd yyyy'); // Sunday, May 17 2026
+UnixTimestamp.format(1779000216, 'EEEE, MMMM dd yyyy'); // Sunday, May 17 2026
 UnixTimestamp.toDate(1704067200); // 2024-01-01
 UnixTimestamp.toTime(1704067200); // 00:00:00
 UnixTimestamp.toDateTimeString(1704067200); // 2024-01-01 00:00:00
@@ -160,6 +183,7 @@ UnixTimestamp.isValidUs(1704067200000000);
 
 UnixTimestamp.detectUnit(1704067200000); // milliseconds
 UnixTimestamp.normalizeToSeconds(1704067200000); // 1704067200
+UnixTimestamp.normalizeToSeconds(1779000216000); // 1779000216
 UnixTimestamp.isLeapYear(1704067200);
 UnixTimestamp.isDST(UnixTimestamp.now()); // local timezone heuristic
 ```
@@ -254,7 +278,10 @@ final cacheStillFresh = !UnixTimestampScheduler.isExpired(cacheExpiresAt);
 
 ```dart
 final json = UnixTimestampSerializer.toJson(1704067200);
+// {'timestamp': 1704067200, 'iso': '2024-01-01T00:00:00.000Z', 'ms': 1704067200000}
+
 final fromJson = UnixTimestampSerializer.fromJson(json);
+final fromJsonMs = UnixTimestampSerializer.fromJson({'ms': 1704067200000});
 
 final firestore = UnixTimestampSerializer.toFirestoreTs(1704067200);
 final fromFirestore = UnixTimestampSerializer.fromFirestoreTs(firestore);
@@ -347,6 +374,13 @@ ts.isLeapYear;
 ts.toJson();
 ts.toFirestoreTs();
 ts.toProto();
+
+1779000216.toDate(); // 2026-05-17
+1779000216.toIso8601(); // 2026-05-17T06:43:36.000Z
+1779000216.isWeekend; // true, Sunday
+1779000216.startOfDay.toDate(); // 2026-05-17
+1779000216.startOfWeek.toDate(); // 2026-05-11, Monday
+1779000216000.normalizedSeconds; // 1779000216
 
 final dt = DateTime.utc(2024, 1, 1);
 dt.toUnixSeconds();

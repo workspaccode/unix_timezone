@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:unix_timestamp/unix_timestamp.dart';
 
 const knownTs = 1704067200; // 2024-01-01 00:00:00 UTC
+const sampleTs = 1779000216; // 2026-05-17 06:43:36 UTC
 
 void main() {
   group('GET', () {
@@ -50,6 +51,17 @@ void main() {
       expect(UnixTimestamp.fromHttpDate('Mon, 01 Jan 2024 03:00:00 +0300'), knownTs);
       expect(UnixTimestamp.fromDateString('2024-01-01'), knownTs);
     });
+
+    test('converts the 1779000216 sample timestamp correctly', () {
+      expect(UnixTimestamp.toDateTimeUtc(sampleTs), DateTime.utc(2026, 5, 17, 6, 43, 36));
+      expect(
+        UnixTimestamp.toDateTimeOffset(sampleTs, const Duration(hours: 3)),
+        DateTime.utc(2026, 5, 17, 9, 43, 36),
+      );
+      expect(UnixTimestamp.fromDateTime(DateTime.utc(2026, 5, 17, 6, 43, 36)), sampleTs);
+      expect(UnixTimestamp.fromIso8601('2026-05-17T06:43:36Z'), sampleTs);
+      expect(UnixTimestamp.fromDateString('2026-05-17'), 1778976000);
+    });
   });
 
   group('FORMAT', () {
@@ -58,6 +70,14 @@ void main() {
         UnixTimestamp.format(knownTs, 'yyyy-MM-dd HH:mm:ss.SSS E EEEE'),
         '2024-01-01 00:00:00.000 Mon Monday',
       );
+      expect(UnixTimestamp.format(sampleTs, 'EEEE, MMM dd yyyy'), 'Sunday, May 17 2026');
+      expect(UnixTimestamp.format(sampleTs, 'EEEE, MMMM dd yyyy'), 'Sunday, May 17 2026');
+      expect(UnixTimestamp.toDate(sampleTs), '2026-05-17');
+      expect(UnixTimestamp.toTime(sampleTs), '06:43:36');
+      expect(UnixTimestamp.toDateTimeString(sampleTs), '2026-05-17 06:43:36');
+      expect(UnixTimestamp.toIso8601(sampleTs), '2026-05-17T06:43:36.000Z');
+      expect(UnixTimestamp.toSlug(sampleTs), '20260517-064336');
+      expect(UnixTimestamp.toLogFormat(sampleTs), '[2026-05-17 06:43:36]');
       expect(UnixTimestamp.toDate(knownTs), '2024-01-01');
       expect(UnixTimestamp.toTime(knownTs), '00:00:00');
       expect(UnixTimestamp.toDateTimeString(knownTs), '2024-01-01 00:00:00');
@@ -258,8 +278,15 @@ void main() {
       expect(UnixTimestampSerializer.toJson(knownTs), <String, dynamic>{
         'timestamp': knownTs,
         'iso': '2024-01-01T00:00:00.000Z',
+        'ms': 1704067200000,
       });
       expect(UnixTimestampSerializer.fromJson(<String, dynamic>{'timestamp': knownTs}), knownTs);
+      expect(UnixTimestampSerializer.fromJson(<String, dynamic>{'seconds': knownTs}), knownTs);
+      expect(UnixTimestampSerializer.fromJson(<String, dynamic>{'ms': 1704067200000}), knownTs);
+      expect(
+        UnixTimestampSerializer.fromJson(<String, dynamic>{'milliseconds': 1704067200000}),
+        knownTs,
+      );
       expect(
         UnixTimestampSerializer.fromJson(<String, dynamic>{'iso': '2024-01-01T00:00:00.000Z'}),
         knownTs,
@@ -295,6 +322,12 @@ void main() {
       expect(knownTs.toSlug(), '20240101-000000');
       expect(knownTs.toLogFormat(), '[2024-01-01 00:00:00]');
       expect(knownTs.toHttpDate(), 'Mon, 01 Jan 2024 00:00:00 GMT');
+      expect(sampleTs.toDate(), '2026-05-17');
+      expect(sampleTs.toIso8601(), '2026-05-17T06:43:36.000Z');
+      expect(sampleTs.isWeekend, isTrue);
+      expect(sampleTs.startOfDay, 1778976000);
+      expect(sampleTs.startOfDay.toDate(), '2026-05-17');
+      expect(sampleTs.startOfWeek.toDate(), '2026-05-11');
       expect(knownTs.humanizeFrom(knownTs + 60), '1 minute ago');
       expect((UnixTimestamp.now() - 180).humanizeShort(), '3m');
       expect((UnixTimestamp.now() - 1).isPast, isTrue);
@@ -348,8 +381,10 @@ void main() {
       expect((knownTs + 1).ceilToHour, knownTs + 3600);
       expect(1704067200000.unit, 'milliseconds');
       expect(1704067200000.normalizedSeconds, knownTs);
+      expect(1779000216000.normalizedSeconds, sampleTs);
       expect(knownTs.isLeapYear, isTrue);
       expect(knownTs.toJson(), containsPair('timestamp', knownTs));
+      expect(sampleTs.toJson(), containsPair('ms', 1779000216000));
       expect(knownTs.toFirestoreTs(), containsPair('seconds', knownTs));
       expect(knownTs.toProto(), containsPair('seconds', knownTs));
     });

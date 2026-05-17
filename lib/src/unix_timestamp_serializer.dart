@@ -14,6 +14,7 @@ final class UnixTimestampSerializer {
     return <String, dynamic>{
       'timestamp': ts,
       'iso': UnixTimestamp.toIso8601(ts),
+      'ms': ts * 1000,
     };
   }
 
@@ -29,12 +30,25 @@ final class UnixTimestampSerializer {
       return UnixTimestamp.normalizeToSeconds(_readInt(timestamp, 'timestamp'));
     }
 
+    final seconds = json['seconds'];
+    if (seconds != null) {
+      return UnixTimestamp.normalizeToSeconds(_readInt(seconds, 'seconds'));
+    }
+
+    final milliseconds = json['ms'] ?? json['milliseconds'];
+    if (milliseconds != null) {
+      return UnixTimestamp.normalizeToSeconds(_readInt(milliseconds, 'ms'));
+    }
+
     final iso = json['iso'];
     if (iso is String) {
       return UnixTimestamp.fromIso8601(iso);
     }
 
-    throw FormatException('JSON timestamp map must contain timestamp or iso', json);
+    throw FormatException(
+      'JSON timestamp map must contain timestamp, seconds, ms, milliseconds, or iso',
+      json,
+    );
   }
 
   /// Converts [ts] to a Firestore `Timestamp`-shaped map.

@@ -215,19 +215,21 @@ final class UnixTimestamp {
 
   /// Formats Unix [seconds] using simple tokens.
   ///
-  /// Supported tokens are `yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`, `SSS`, `E`,
-  /// and `EEEE`.
+  /// Supported tokens are `yyyy`, `MMMM`, `MMM`, `MM`, `dd`, `HH`, `mm`, `ss`,
+  /// `SSS`, `E`, and `EEEE`.
   ///
   /// Example:
   /// ```dart
-  /// UnixTimestamp.format(1704067200, 'yyyy-MM-dd HH:mm:ss EEEE');
+  /// UnixTimestamp.format(1779000216, 'EEEE, MMM dd yyyy'); // 'Sunday, May 17 2026'
   /// ```
   static String format(int seconds, String pattern, {bool local = false}) {
     final dateTime = local ? toDateTimeLocal(seconds) : toDateTimeUtc(seconds);
     final replacements = <String, String>{
       'EEEE': UnixTimestampUtils.weekdayFull(dateTime.weekday),
+      'MMMM': UnixTimestampUtils.monthFull(dateTime.month),
       'yyyy': dateTime.year.toString().padLeft(4, '0'),
       'SSS': UnixTimestampUtils.threeDigits(dateTime.millisecond),
+      'MMM': UnixTimestampUtils.monthShort(dateTime.month),
       'MM': UnixTimestampUtils.twoDigits(dateTime.month),
       'dd': UnixTimestampUtils.twoDigits(dateTime.day),
       'HH': UnixTimestampUtils.twoDigits(dateTime.hour),
