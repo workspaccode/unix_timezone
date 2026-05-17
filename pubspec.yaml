@@ -1,0 +1,22 @@
+name: unix_timestamp
+description: A complete zero-dependency Dart and Flutter package for Unix timestamp operations.
+version: 0.1.0
+license: MIT
+homepage: https://pub.dev/packages/unix_timestamp
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
+
+topics:
+  - unix
+  - timestamp
+  - datetime
+  - timezone
+  - flutter
